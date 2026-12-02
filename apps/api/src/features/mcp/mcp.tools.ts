@@ -36,7 +36,7 @@ How sets are read:
 - Timed sets (planks, dead hangs, carries, a 5-minute core video) give durationSeconds, with or without reps.
 - Supersets (also tri-sets, giant sets, circuits): exercises done back to back in rounds get the same superset label on their exercise entries: "A" for the first group in a session, "B" for the next. Keep each exercise's sets in its own entry (bench 3 sets + row 3 sets, both superset "A"), not one entry per round. When logging live set by set, the label sticks to the exercise for the rest of the workout. Plans in save_routine label their entries the same way, so get_routine shows the pairing.
 
-Planning a session: call list_routines (the user rotates through them), then get_last_session for the key lifts and get_personal_records to pick weights. Adjust to how the user feels; only call save_routine when they want the plan itself changed (always give a changeNote saying what changed and why).
+Planning a session: call get_overview first: it names the next routine in the rotation (the one after the last one done) with what the user did last time on each exercise, and flags stalled lifts and skipped routines. Use get_last_session and get_personal_records for more detail on a lift, and list_routines for the whole rotation. Adjust to how the user feels; only call save_routine when they want the plan itself changed (always give a changeNote saying what changed and why).
 
 Logging: log_workout for a whole session (also for importing past sessions with their date), or log_workout with no exercises followed by add_sets to log live. Use exercise names as the user says them; the server resolves names and aliases. When a name is not recognized, the sets are still logged under a new *unconfirmed* exercise and the response lists similar existing exercises: mention it in a short line and keep going. At the end of the workout, call review_new_exercises and ask the user, for each one, whether to merge it into a suggested match (merge_exercises) or keep it (confirm_exercise).
 
@@ -106,6 +106,17 @@ export function createMcpServer(services: McpServices, userId: string): McpServe
   );
 
   // --- History and progress --------------------------------------------------------------
+  server.registerTool(
+    'get_overview',
+    {
+      title: 'Training overview',
+      description:
+        "Where training stands: the next routine in the rotation with each exercise's last sets, the key lifts (most-trained, 12-week estimated 1RM trend, stalled when 4 sessions bring no new best), things needing attention (new exercise names to review, routines skipped for 2+ weeks, stalled lifts) and this week's sessions. Start here when planning a session or when the user asks how training is going.",
+      annotations: readOnly,
+    },
+    async () => json(await stats.overview(userId)),
+  );
+
   server.registerTool(
     'get_last_session',
     {

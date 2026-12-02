@@ -11,6 +11,10 @@ export function statsRouter(stats: StatsService): Router {
     res.json(await stats.dashboard(currentUserId(req)));
   });
 
+  router.get('/overview', async (req, res) => {
+    res.json(await stats.overview(currentUserId(req)));
+  });
+
   router.get('/weekly', async (req, res) => {
     const { weeks } = validate(WeeklyQuerySchema, req.query);
     res.json(await stats.weekly(currentUserId(req), weeks));

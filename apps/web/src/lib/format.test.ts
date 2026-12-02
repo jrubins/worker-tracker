@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import type { WorkoutSet } from '@app/shared';
 import {
   dateParts,
+  daysAgo,
   describeChange,
   formatCompact,
   formatDate,
   formatLb,
   formatSet,
+  formatSetsSummary,
   formatWeekRange,
   weekLabel,
   weekStartOf,
@@ -70,5 +73,45 @@ describe('format', () => {
     expect(weekLabel('2026-11-16', today)).toBe('This week');
     expect(weekLabel('2026-11-09', today)).toBe('Last week');
     expect(weekLabel('2026-11-02', today)).toBe('Week of Nov 2');
+  });
+});
+
+describe('daysAgo', () => {
+  it('counts calendar days', () => {
+    expect(daysAgo('2026-12-02', '2026-12-02')).toBe('today');
+    expect(daysAgo('2026-12-01', '2026-12-02')).toBe('yesterday');
+    expect(daysAgo('2026-11-26', '2026-12-02')).toBe('6 days ago');
+  });
+});
+
+describe('formatSetsSummary', () => {
+  const set = (fields: Partial<WorkoutSet>) => ({
+    setType: 'working',
+    weightLb: 185,
+    reps: 8,
+    durationSeconds: null,
+    loadType: 'total' as const,
+    ...fields,
+  });
+
+  it('lists reps once when the weight held, skipping warm-ups', () => {
+    expect(
+      formatSetsSummary([
+        set({ setType: 'warmup', weightLb: 95, reps: 10 }),
+        set({}),
+        set({}),
+        set({ reps: 7 }),
+      ]),
+    ).toBe('185 lb × 8, 8, 7');
+    expect(formatSetsSummary([set({ weightLb: 40, loadType: 'per_hand' })])).toBe('40 lb ea × 8');
+  });
+
+  it('lists each set when the weight changed, and times for holds', () => {
+    expect(formatSetsSummary([set({}), set({ weightLb: 195, reps: 6 })])).toBe(
+      '185 lb × 8, 195 lb × 6',
+    );
+    expect(formatSetsSummary([set({ weightLb: null, reps: null, durationSeconds: 90 })])).toBe(
+      '1:30',
+    );
   });
 });

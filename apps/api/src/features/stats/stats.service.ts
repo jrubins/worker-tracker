@@ -1,11 +1,15 @@
 import type { Db } from '@app/db';
 import type {
+  AttentionItem,
   Dashboard,
   ExerciseDetail,
   ExerciseProgress,
+  KeyLift,
   LastSession,
   LoadType,
   LongestHold,
+  NextUp,
+  Overview,
   PersonalRecords,
   RecentPr,
   RecordSet,
@@ -14,6 +18,7 @@ import type {
 } from '@app/shared';
 import { addDays, localDate, weekStart } from '../../lib/training.ts';
 import type { ExercisesService } from '../exercises/exercises.service.ts';
+import type { RoutinesService } from '../routines/routines.service.ts';
 import {
   bodyweights,
   countedSets,
@@ -102,9 +107,68 @@ function recordsOf(
   };
 }
 
+/** How many lifts the overview follows, over how many weeks. */
+const KEY_LIFTS = 4;
+const KEY_LIFT_WEEKS = 12;
+/** A lift is stalled when this many sessions in a row brought no new best. */
+const STALL_SESSIONS = 4;
+/** A routine counts as overdue when the user trains but skips it for this long. */
+const OVERDUE_DAYS = 14;
+
+/** Days from one calendar date to another. */
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+
+/**
+ * The key lifts: the exercises with the most sessions that have an estimated 1RM in the window
+ * (at least two), each with its per-session best, change and whether it has stalled.
+ */
+function keyLiftsOf(sets: DatedSet[], since: string): KeyLift[] {
+  const recent = sets.filter((entry) => entry.date >= since && hasEstimate(entry));
+  const lifts = [...Map.groupBy(recent, (entry) => entry.set.exerciseId).values()].flatMap(
+    (entries): KeyLift[] => {
+      const sessions = [...Map.groupBy(entries, (entry) => entry.workoutId).values()].map(
+        (session) => {
+          const best = bestBy(session, (entry) => entry.set.e1rmLb ?? 0);
+          const top = bestBy(
+            session,
+            (entry) => (entry.set.weightLb ?? 0) * 10_000 + (entry.set.reps ?? 0),
+          );
+          return { date: session[0]?.date ?? '', e1rmLb: best?.set.e1rmLb ?? 0, top };
+        },
+      );
+      const first = sessions[0];
+      const latest = sessions.at(-1);
+      const exercise = entries[0]?.set;
+      if (sessions.length < 2 || !first || !latest || !exercise) return [];
+      const before = sessions.slice(0, -STALL_SESSIONS);
+      const stalled =
+        before.length > 0 &&
+        Math.max(...sessions.slice(-STALL_SESSIONS).map((s) => s.e1rmLb)) <=
+          Math.max(...before.map((s) => s.e1rmLb));
+      return [
+        {
+          exerciseId: exercise.exerciseId,
+          exerciseName: exercise.exerciseName,
+          loadType: exercise.loadType,
+          points: sessions.map(({ date, e1rmLb }) => ({ date, e1rmLb })),
+          e1rmLb: latest.e1rmLb,
+          changeLb: Math.round((latest.e1rmLb - first.e1rmLb) * 10) / 10,
+          topSet: { weightLb: latest.top?.set.weightLb ?? null, reps: latest.top?.set.reps ?? 0 },
+          stalled,
+        },
+      ];
+    },
+  );
+  // Most sessions first; the bigger lift breaks a tie.
+  return lifts
+    .sort((a, b) => b.points.length - a.points.length || b.e1rmLb - a.e1rmLb)
+    .slice(0, KEY_LIFTS);
+}
+
 export function createStatsService(
   db: Db,
-  deps: { exercises: ExercisesService; timeZone: string },
+  deps: { exercises: ExercisesService; routines: RoutinesService; timeZone: string },
 ) {
   /** All of a user's sets (optionally for one exercise), oldest first. */
   const datedSets = async (userId: string, exerciseId?: number): Promise<DatedSet[]> => {
@@ -261,6 +325,126 @@ export function createStatsService(
       const latest = new Map<number, RecentPr>();
       for (const pr of prs.reverse()) if (!latest.has(pr.exerciseId)) latest.set(pr.exerciseId, pr);
       return [...latest.values()];
+    },
+
+    /**
+     * Where training stands: the next routine in the rotation (the one after the last one done)
+     * with each exercise's last numbers, the key lifts, things needing attention, and this week.
+     */
+    async overview(userId: string): Promise<Overview> {
+      const day = today();
+      const [sets, routines, unconfirmed, weekly] = await Promise.all([
+        datedSets(userId),
+        deps.routines.list(userId),
+        deps.exercises.listUnconfirmed(userId),
+        service.weekly(userId, 1),
+      ]);
+      const workouts = await db.orm.public.Workout.include('routineVersion', (version) =>
+        version.select('routineId').include('routine', (routine) => routine.select('name')),
+      )
+        .where({ userId })
+        .orderBy([(w) => w.date.desc(), (w) => w.id.desc()])
+        .all()
+        .toArray();
+
+      // The latest session of each routine, and the routine trained most recently.
+      const lastDone = new Map<number, string>();
+      for (const workout of workouts) {
+        const routineId = workout.routineVersion?.routineId;
+        if (routineId !== undefined && !lastDone.has(routineId)) {
+          lastDone.set(routineId, workout.date);
+        }
+      }
+      const latestRoutine = workouts.find((w) => w.routineVersion)?.routineVersion?.routineId;
+      const index = routines.findIndex((routine) => routine.id === latestRoutine);
+      const next = routines[(index + 1) % Math.max(routines.length, 1)];
+
+      // Each exercise's latest session, from sets already in time order.
+      const lastByExercise = new Map<number, { workoutId: number; date: string }>();
+      for (const entry of sets) lastByExercise.set(entry.set.exerciseId, entry);
+      const nextUp: NextUp | null = next
+        ? {
+            routine: {
+              id: next.id,
+              name: next.name,
+              version: next.current.version,
+              notes: next.current.notes,
+            },
+            lastDone: lastDone.get(next.id) ?? null,
+            exercises: next.current.exercises.map((planned) => {
+              const latest = lastByExercise.get(planned.exerciseId);
+              return {
+                ...planned,
+                last: latest
+                  ? {
+                      workoutId: latest.workoutId,
+                      date: latest.date,
+                      sets: sets
+                        .filter(
+                          (e) =>
+                            e.workoutId === latest.workoutId &&
+                            e.set.exerciseId === planned.exerciseId,
+                        )
+                        .map((e) => e.set),
+                    }
+                  : null,
+              };
+            }),
+          }
+        : null;
+
+      const keyLifts = keyLiftsOf(sets, addDays(day, -KEY_LIFT_WEEKS * 7));
+      const trainedRecently = workouts.some((w) => daysBetween(w.date, day) < OVERDUE_DAYS);
+      const attention: AttentionItem[] = [
+        ...(unconfirmed.length
+          ? [{ kind: 'new_exercises' as const, names: unconfirmed.map((n) => n.exercise.name) }]
+          : []),
+        ...(routines.length > 1 && trainedRecently
+          ? routines.flatMap((routine) => {
+              const date = lastDone.get(routine.id);
+              const days = date === undefined ? 0 : daysBetween(date, day);
+              return date !== undefined && days >= OVERDUE_DAYS
+                ? [
+                    {
+                      kind: 'routine_overdue' as const,
+                      routineId: routine.id,
+                      routineName: routine.name,
+                      lastDone: date,
+                      days,
+                    },
+                  ]
+                : [];
+            })
+          : []),
+        ...keyLifts
+          .filter((lift) => lift.stalled)
+          .map((lift) => ({
+            kind: 'stalled' as const,
+            exerciseId: lift.exerciseId,
+            exerciseName: lift.exerciseName,
+            sessions: STALL_SESSIONS,
+          })),
+      ];
+
+      const thisWeek = weekStart(day);
+      return {
+        today: day,
+        streakWeeks: weekly.streakWeeks,
+        nextUp,
+        keyLifts,
+        attention,
+        thisWeek: {
+          weekStart: thisWeek,
+          sessions: workouts
+            .filter((w) => weekStart(w.date) === thisWeek)
+            .reverse()
+            .map((w) => ({
+              workoutId: w.id,
+              date: w.date,
+              routineName: w.routineVersion?.routine?.name ?? null,
+            })),
+        },
+      };
     },
 
     async dashboard(userId: string): Promise<Dashboard> {

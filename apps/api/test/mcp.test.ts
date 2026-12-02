@@ -62,6 +62,7 @@ describe('MCP tools', () => {
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name)).toEqual(
       expect.arrayContaining([
+        'get_overview',
         'list_routines',
         'save_routine',
         'get_last_session',

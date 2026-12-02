@@ -1,6 +1,8 @@
 import type { WorkoutSummary } from '@app/shared';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { PageHeader } from '@/components/page-header';
+import { dashboardQueryOptions } from '@/features/stats/queries';
+import { TrainingTrends } from '@/features/stats/training-trends';
 import { WorkoutList } from '@/features/workouts/workout-list';
 import { workoutsQueryOptions } from '@/features/workouts/queries';
 import { formatNumber, weekLabel, weekStartOf } from '@/lib/format';
@@ -19,6 +21,7 @@ function byWeek(workouts: readonly WorkoutSummary[]) {
 
 export function HistoryPage() {
   const { data } = useSuspenseQuery(workoutsQueryOptions);
+  const { data: dashboard } = useSuspenseQuery(dashboardQueryOptions);
   const weeks = byWeek(data);
   return (
     <div className="space-y-8">
@@ -29,6 +32,7 @@ export function HistoryPage() {
           </span>
         ) : null}
       </PageHeader>
+      {weeks.length > 0 ? <TrainingTrends dashboard={dashboard} /> : null}
       {weeks.length === 0 ? (
         <WorkoutList workouts={[]} />
       ) : (

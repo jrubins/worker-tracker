@@ -14,13 +14,13 @@ test.describe('signed out', () => {
     await page.getByLabel('User ID').fill(`e2e-signin-${randomUUID()}`);
     await page.getByRole('button', { name: 'Sign in' }).click();
 
-    await expect(page.getByRole('heading', { level: 1, name: 'This week' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Next up' })).toBeVisible();
 
     // The session is an HttpOnly cookie on the web app's origin, so it survives a reload.
     const cookies = await page.context().cookies();
     expect(cookies.find((cookie) => cookie.name === 'wt_dev_session')?.httpOnly).toBe(true);
     await page.reload();
-    await expect(page.getByRole('heading', { level: 1, name: 'This week' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Next up' })).toBeVisible();
   });
 });
 

@@ -1,31 +1,9 @@
 import type { RoutineVersion } from '@app/shared';
 import { Link } from '@tanstack/react-router';
 import { Repeat } from 'lucide-react';
-import { formatNumber } from '@/lib/format';
+import { groupPlan, planTarget } from './plan-groups';
 
 type PlanEntry = RoutineVersion['exercises'][number];
-
-/** "4 × 5 @ RPE 8" */
-const target = (e: PlanEntry) =>
-  [
-    [e.targetSets, e.targetReps].filter((v) => v !== null).join(' × '),
-    e.targetRpe === null ? '' : `@ RPE ${formatNumber(e.targetRpe)}`,
-  ]
-    .filter(Boolean)
-    .join(' ');
-
-/** Plan entries in order, with entries sharing a superset label gathered into one group. */
-function groupPlan(entries: readonly PlanEntry[]) {
-  const groups: { superset: string | null; entries: PlanEntry[] }[] = [];
-  for (const entry of entries) {
-    const group = entry.superset
-      ? groups.find((candidate) => candidate.superset === entry.superset)
-      : undefined;
-    if (group) group.entries.push(entry);
-    else groups.push({ superset: entry.superset, entries: [entry] });
-  }
-  return groups;
-}
 
 function PlanRow({ entry, marker }: { entry: PlanEntry; marker: string }) {
   return (
@@ -43,9 +21,9 @@ function PlanRow({ entry, marker }: { entry: PlanEntry; marker: string }) {
         </Link>
         {entry.notes ? <p className="text-muted-foreground text-xs">{entry.notes}</p> : null}
       </div>
-      {target(entry) ? (
+      {planTarget(entry) ? (
         <span className="bg-secondary rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap tabular-nums">
-          {target(entry)}
+          {planTarget(entry)}
         </span>
       ) : null}
     </div>

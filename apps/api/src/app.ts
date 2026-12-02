@@ -82,7 +82,7 @@ export function createApp({
   const exercises = createExercisesService(db);
   const routines = createRoutinesService(db, exercises);
   const workouts = createWorkoutsService(db, { exercises, routines, timeZone });
-  const stats = createStatsService(db, { exercises, timeZone });
+  const stats = createStatsService(db, { exercises, routines, timeZone });
   const services = { exercises, routines, workouts, stats };
 
   app.disable('x-powered-by');

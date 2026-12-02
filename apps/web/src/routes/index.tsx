@@ -1,13 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { dashboardQueryOptions } from '@/features/stats/queries';
-import { workoutsQueryOptions } from '@/features/workouts/queries';
+import { overviewQueryOptions } from '@/features/stats/queries';
 import { HomePage } from '@/pages/home-page';
 
 export const Route = createFileRoute('/')({
-  loader: ({ context }) =>
-    Promise.all([
-      context.queryClient.ensureQueryData(dashboardQueryOptions),
-      context.queryClient.ensureQueryData(workoutsQueryOptions),
-    ]),
+  loader: ({ context }) => context.queryClient.ensureQueryData(overviewQueryOptions),
   component: HomePage,
 });

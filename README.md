@@ -8,8 +8,9 @@ what you lifted last time and track progress. The web dashboard is for looking b
   version history of every plan change), logging (a whole session, or set by set as you go;
   past sessions can be imported with their date), corrections, last session, personal records,
   progress, weekly summary, and exercise names (aliases, review, merge).
-- **Dashboard:** this week (sessions, sets, volume, streak), weekly volume, recent PRs;
-  history with set-level fixes; per-exercise last session, records, progress chart and
+- **Dashboard:** home shows the next routine in the rotation with last session's numbers per
+  exercise, key lifts' 12-week trends (stalls flagged), what needs attention and this week;
+  history adds weekly sessions, sets, volume and recent PRs, with set-level fixes; per-exercise last session, records, progress chart and
   reference links (how-to videos, articles); routines with version history.
 - **Training rules:** weights in lb; effort stored as RPE (RIR is converted, RPE = 10 − RIR);
   dates are calendar dates in `APP_TIMEZONE` (America/Chicago), weeks start Monday; estimated
