@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { LocalDateSchema } from './common.ts';
 import { ExerciseSchema, LoadTypeSchema } from './exercises.ts';
+import { RoutineExerciseSchema, RoutineSchema } from './routines.ts';
 import { WorkoutSetSchema } from './sets.ts';
 
 /** A single best set, with when it happened. */
@@ -123,3 +124,80 @@ export const ProgressQuerySchema = z.object({
 export const WeeklyQuerySchema = z.object({
   weeks: z.coerce.number().int().min(1).max(104).default(8),
 });
+
+/** One exercise of the next routine, with what the user did last time. */
+export const NextUpExerciseSchema = RoutineExerciseSchema.extend({
+  /** The most recent session with this exercise (any routine), or null if never done. */
+  last: LastSessionSchema.pick({ workoutId: true, date: true, sets: true }).nullable(),
+});
+export type NextUpExercise = z.infer<typeof NextUpExerciseSchema>;
+
+/** The routine after the last one done, in rotation order. */
+export const NextUpSchema = z.object({
+  routine: RoutineSchema.pick({ id: true, name: true }).extend({
+    version: z.number().int(),
+    notes: z.string().nullable(),
+  }),
+  /** When this routine was last done, if ever. */
+  lastDone: LocalDateSchema.nullable(),
+  exercises: z.array(NextUpExerciseSchema),
+});
+export type NextUp = z.infer<typeof NextUpSchema>;
+
+/** A key lift: one of the most-trained exercises with an estimated 1RM, over 12 weeks. */
+export const KeyLiftSchema = z.object({
+  exerciseId: z.number().int(),
+  exerciseName: z.string(),
+  loadType: LoadTypeSchema,
+  /** Best estimated 1RM per session, oldest first. */
+  points: z.array(z.object({ date: LocalDateSchema, e1rmLb: z.number() })),
+  /** The latest session's best estimate. */
+  e1rmLb: z.number(),
+  /** Latest minus the first session in the window. */
+  changeLb: z.number(),
+  /** The latest session's top set. */
+  topSet: z.object({ weightLb: z.number().nullable(), reps: z.number().int() }),
+  /** No new best in the last 4 sessions. */
+  stalled: z.boolean(),
+});
+export type KeyLift = z.infer<typeof KeyLiftSchema>;
+
+/** Something worth the user's attention, with what to ask Claude. */
+export const AttentionItemSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('new_exercises'), names: z.array(z.string()) }),
+  z.object({
+    kind: z.literal('routine_overdue'),
+    routineId: z.number().int(),
+    routineName: z.string(),
+    lastDone: LocalDateSchema,
+    days: z.number().int(),
+  }),
+  z.object({
+    kind: z.literal('stalled'),
+    exerciseId: z.number().int(),
+    exerciseName: z.string(),
+    sessions: z.number().int(),
+  }),
+]);
+export type AttentionItem = z.infer<typeof AttentionItemSchema>;
+
+/** Where training stands: what's next, how the key lifts are moving, and what needs a look. */
+export const OverviewSchema = z.object({
+  today: LocalDateSchema,
+  streakWeeks: z.number().int(),
+  nextUp: NextUpSchema.nullable(),
+  keyLifts: z.array(KeyLiftSchema),
+  attention: z.array(AttentionItemSchema),
+  /** This week's sessions (Monday start), oldest first. */
+  thisWeek: z.object({
+    weekStart: LocalDateSchema,
+    sessions: z.array(
+      z.object({
+        workoutId: z.number().int(),
+        date: LocalDateSchema,
+        routineName: z.string().nullable(),
+      }),
+    ),
+  }),
+});
+export type Overview = z.infer<typeof OverviewSchema>;

@@ -30,7 +30,7 @@ test('chart tooltips name what they show', async ({ page, api, capture }) => {
     ],
   });
 
-  await page.goto('/');
+  await page.goto('/history');
   await hoverNewest(page, 'Weekly volume');
   const weekly = page.getByRole('status', { name: /Week of/ });
   await expect(weekly).toContainText('Volume');

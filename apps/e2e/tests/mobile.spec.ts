@@ -10,7 +10,7 @@ test('fits a phone screen', async ({ page, api, capture }) => {
     exercises: [{ exercise: 'Squat', sets: [{ weightLb: 225, reps: 5 }] }],
   });
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: 'This week' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Next up' })).toBeVisible();
 
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -24,7 +24,10 @@ test('fits a phone screen', async ({ page, api, capture }) => {
     .getByRole('link', { name: 'History' })
     .click();
   await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
-  await page.getByRole('link', { name: /Squat/ }).click();
+  await page
+    .getByRole('region', { name: 'This week' })
+    .getByRole('link', { name: /Squat/ })
+    .click();
   await expect(page.getByRole('region', { name: 'Squat' })).toBeVisible();
   expect(
     await page.evaluate(

@@ -130,3 +130,36 @@ export function weekLabel(weekStart: string, today: Date = new Date()) {
   if (weekStart === isoDate(previous)) return 'Last week';
   return `Week of ${formatShortDate(weekStart)}`;
 }
+
+/** "today", "yesterday", "6 days ago", from one calendar date to another. */
+export function daysAgo(date: string, today: string) {
+  const days = Math.round(
+    (asLocalDate(today).getTime() - asLocalDate(date).getTime()) / 86_400_000,
+  );
+  if (days <= 0) return 'today';
+  return days === 1 ? 'yesterday' : `${days} days ago`;
+}
+
+/**
+ * One line for an exercise's sets in a session, working sets only (all of them when there are
+ * none): "185 lb × 8, 8, 7" when the weight held, else each set ("185 lb × 8, 195 lb × 6").
+ */
+export function formatSetsSummary(
+  sets: readonly {
+    setType: string;
+    weightLb: number | null;
+    reps: number | null;
+    durationSeconds: number | null;
+    loadType: LoadType;
+  }[],
+) {
+  const working = sets.filter((set) => set.setType === 'working');
+  const shown = working.length ? working : sets;
+  const first = shown[0];
+  if (!first) return '';
+  const sameLoad = shown.every((set) => set.weightLb === first.weightLb && set.reps !== null);
+  if (sameLoad) {
+    return `${formatLoad(first.weightLb, first.loadType)} × ${shown.map((set) => set.reps).join(', ')}`;
+  }
+  return shown.map((set) => formatSet({ ...set, rpe: null })).join(', ');
+}
